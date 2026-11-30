@@ -1,0 +1,49 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Types/HordeTypes.h"
+#include "CombatDamageComponent.generated.h"
+
+class AController;
+class UDataTable;
+class UWeaponDataAsset;
+
+/**
+ * 무기 데이터와 피격 부위 배율 테이블을 이용해 데미지를 계산하고,
+ * 서버 권한에서 IDamageable 대상에게 적용하는 컴포넌트.
+ * 밸런스 데이터만 에디터/블루프린트에서 설정하고, 로직은 C++에서만 호출한다.
+ */
+
+UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
+class TEAMSWARM_PROJECT_API UCombatDamageComponent : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UCombatDamageComponent();
+
+    /**
+     * 최종 데미지 = BaseDamage × 부위 배율 × PenetrationFalloff ^ PenetrationIndex
+     * 데이터가 잘못되었거나 PenetrationIndex가 유효 범위를 벗어나면 false를 반환한다.
+     */
+    bool bCalculateWeaponDamage(const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, float& OutDamage) const;
+
+    /**
+     * 데미지를 계산해 대상에게 적용한다. 서버 권한에서만 동작한다.
+     * 적용에 성공하면 true를 반환한다.
+     */
+    bool bApplyWeaponDamage(AActor* InTarget, const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, EStatusEffectType InStatusEffect);
+
+protected:
+    /** 피격 부위별 배율 테이블. 행 구조체는 FHitZoneMultiplierRow, 행 이름은 Body, Head, Limb를 사용한다. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage", meta = (RequiredAssetDataTags = "RowStructure=/Script/TeamSwarm_project.HitZoneMultiplierRow"))
+    TObjectPtr<UDataTable> HitZoneMultiplierTable;
+
+private:
+    bool bGetHitZoneMultiplier(EHitZone InHitZone, float& OutMultiplier) const;
+
+    static FName GetHitZoneRowName(EHitZone InHitZone);
+
+    AController* GetOwnerInstigatorController() const;
+};
