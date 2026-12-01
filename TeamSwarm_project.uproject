@@ -5,7 +5,7 @@
 	"Description": "",
 	"Modules": [
 		{
-			"Name": "Temp",
+			"Name": "TeamSwarm_project",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
 		}
