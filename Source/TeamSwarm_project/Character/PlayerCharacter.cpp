@@ -51,14 +51,17 @@ void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-
+	UE_LOG(LogTemp, Warning, TEXT("[Player] BeginPlay Called"));
+	UE_LOG(LogTemp, Warning, TEXT("[Player] Class : %s"), *GetClass()->GetName());
+	UE_LOG(LogTemp, Warning, TEXT("[Player] Controller : %s"), *GetNameSafe(GetController()));
 }
 
 void APlayerCharacter::PawnClientRestart()
 {
 	Super::PawnClientRestart();
 
-
+	// Mapping Context 초기화 (등록)
+	InitializeInputMapping();
 }
 
 void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -153,12 +156,20 @@ void APlayerCharacter::Move(const FInputActionValue& Value)
 
 	AddMovementInput(ForwardDirection, MovementInput.Y);	// Forward 방향으로 이동 (FVector2D의 y값이 Forward/Backward이다)
 	AddMovementInput(RightDirection, MovementInput.X);		// Right 방향으로 이동 (FVector2D의 x값이 Right/Left이다)
+
+	// 로그
+	UE_LOG(LogTemp, Warning, TEXT("Move Input : X = %.2f, Y = %.2f"), MovementInput.X, MovementInput.Y);
 }
 
 void APlayerCharacter::Look(const FInputActionValue& Value)
 {
 	const FVector2D LookInput = Value.Get<FVector2D>();
 
-	AddControllerYawInput(LookInput.X);			// 마우스 좌우 -> Yaw 회전
-	AddControllerPitchInput(LookInput.Y);		// 마우스 상하 -> Pitch 회전	
+	if (Controller)
+	{
+		AddControllerYawInput(LookInput.X);			// 마우스 좌우 -> Yaw 회전
+		AddControllerPitchInput(LookInput.Y);		// 마우스 상하 -> Pitch 회전	
+
+		UE_LOG(LogTemp, Warning, TEXT("Yaw : %.2f, Pitch : %2.f"), LookInput.X, LookInput.Y);
+	}
 }
