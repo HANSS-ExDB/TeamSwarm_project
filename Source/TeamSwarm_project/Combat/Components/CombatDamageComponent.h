@@ -1,3 +1,5 @@
+// CombatDamageComponent.h
+
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,14 +10,14 @@
 class AController;
 class UDataTable;
 class UWeaponDataAsset;
+struct FHitResult;
 
 /**
  * 무기 데이터와 피격 부위 배율 테이블을 이용해 데미지를 계산하고,
  * 서버 권한에서 IDamageable 대상에게 적용하는 컴포넌트.
  * 밸런스 데이터만 에디터/블루프린트에서 설정하고, 로직은 C++에서만 호출한다.
  */
-
-UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
+UCLASS(ClassGroup = (Combat), meta = (BlueprintSpawnableComponent))
 class TEAMSWARM_PROJECT_API UCombatDamageComponent : public UActorComponent
 {
     GENERATED_BODY()
@@ -34,6 +36,14 @@ public:
      * 적용에 성공하면 true를 반환한다.
      */
     bool bApplyWeaponDamage(AActor* InTarget, const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, EStatusEffectType InStatusEffect);
+
+    /**
+     * 피격 결과의 BoneName으로 피격 부위를 판정한다. 대소문자를 구분하지 않는다.
+     * - "head" 포함: Head
+     * - "arm", "hand", "leg", "thigh", "calf", "foot" 중 하나 포함: Limb
+     * - BoneName이 없거나 그 외: Body
+     */
+    static EHitZone ResolveHitZoneFromHitResult(const FHitResult& InHitResult);
 
 protected:
     /** 피격 부위별 배율 테이블. 행 구조체는 FHitZoneMultiplierRow, 행 이름은 Body, Head, Limb를 사용한다. */

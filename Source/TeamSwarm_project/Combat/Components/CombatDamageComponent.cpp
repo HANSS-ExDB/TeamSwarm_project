@@ -18,39 +18,43 @@ UCombatDamageComponent::UCombatDamageComponent()
     PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
+//const UWeaponDataAsset* InWeaponData: 무기 데이터 에셋을 입력받습니다.const라서 함수 안에서 에셋 내용을 수정하지 않습니다.
+//EHitZone InHitZone : 맞은 부위 정보입니다.예를 들어 머리, 몸통, 다리 등을 전달할 수 있어요.
+//int32 InPenetrationIndex : 관통 순서나 인덱스를 나타내는 정수입니다.
+//float& OutDamage : 계산된 데미지를 호출한 쪽에 돌려줄 출력 변수입니다.& 가 붙은 참조라 함수 안에서 값을 바꾸면 호출한 쪽 변수에도 반영됩니다.
 bool UCombatDamageComponent::bCalculateWeaponDamage(const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, float& OutDamage) const
 {
     OutDamage = 0.0f;
 
-    if (!IsValid(InWeaponData))
+    if (!IsValid(InWeaponData))  // 무기 데이터 에셋이 유효한지 확인합니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bCalculateWeaponDamage: WeaponData is invalid."));
         return false;
     }
 
-    const float BaseDamage = InWeaponData->BaseDamage;
-    const float PenetrationFalloff = InWeaponData->PenetrationFalloff;
-    const int32 WeaponPenetration = InWeaponData->WeaponPenetration;
+    const float BaseDamage = InWeaponData->BaseDamage;                 // 기본 데미지
+    const float PenetrationFalloff = InWeaponData->PenetrationFalloff; // 관통할 때마다 적용할 감소 비율
+    const int32 WeaponPenetration = InWeaponData->WeaponPenetration;   // 관통 가능한 대상 수
 
-    if (!FMath::IsFinite(BaseDamage) || BaseDamage < 0.0f)
+    if (!FMath::IsFinite(BaseDamage) || BaseDamage < 0.0f)    // NaN, 무한대, 음수라면 계산을 중단합니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bCalculateWeaponDamage: Invalid BaseDamage in %s."), *InWeaponData->GetName());
         return false;
     }
 
-    if (!FMath::IsFinite(PenetrationFalloff) || PenetrationFalloff < 0.0f || PenetrationFalloff > 1.0f)
+    if (!FMath::IsFinite(PenetrationFalloff) || PenetrationFalloff < 0.0f || PenetrationFalloff > 1.0f)    // 예: 0.7이면 관통할 때마다 이전 데미지의 70%가 적용됩니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bCalculateWeaponDamage: PenetrationFalloff must be within [0, 1] in %s."), *InWeaponData->GetName());
         return false;
     }
 
-    if (WeaponPenetration < 1)
+    if (WeaponPenetration < 1)    // 관통 가능 수는 최소 1이어야 합니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bCalculateWeaponDamage: WeaponPenetration must be at least 1 in %s."), *InWeaponData->GetName());
         return false;
     }
 
-    if (InPenetrationIndex < 0 || InPenetrationIndex >= WeaponPenetration)
+	if (InPenetrationIndex < 0 || InPenetrationIndex >= WeaponPenetration)    // 관통 인덱스가 유효한 범위인지 확인합니다, 예: 3이면 유효한 인덱스는 0, 1, 2입니다.
     {
         UE_LOG(LogCombatDamage, Verbose, TEXT("bCalculateWeaponDamage: PenetrationIndex %d out of range (WeaponPenetration %d)."),
             InPenetrationIndex, WeaponPenetration);
@@ -58,33 +62,37 @@ bool UCombatDamageComponent::bCalculateWeaponDamage(const UWeaponDataAsset* InWe
     }
 
     float HitZoneMultiplier = 0.0f;
-    if (!bGetHitZoneMultiplier(InHitZone, HitZoneMultiplier))
+    if (!bGetHitZoneMultiplier(InHitZone, HitZoneMultiplier))    // 맞은 부위에 해당하는 데미지 배율을 구합니다, 예: 머리 2.0, 몸통 1.0, 팔·다리 0.5 등
     {
         return false;
     }
 
+    // 관통 인덱스에 따른 데미지 감소량을 계산합니다.
+    // 인덱스가 0이면 감소가 없고, 1이면 falloff를 한 번 적용합니다.
+    // 예: PenetrationFalloff가 0.7이면 인덱스 2의 감소율은 0.7²입니다.
     const float FalloffScale = FMath::Pow(PenetrationFalloff, static_cast<float>(InPenetrationIndex));
-    const float FinalDamage = BaseDamage * HitZoneMultiplier * FalloffScale;
+    const float FinalDamage = BaseDamage * HitZoneMultiplier * FalloffScale;    // 최종 데미지 = 기본 데미지 × 부위별 배율 × 관통 감소율
 
-    if (!FMath::IsFinite(FinalDamage) || FinalDamage < 0.0f)
+    if (!FMath::IsFinite(FinalDamage) || FinalDamage < 0.0f)    // 계산 결과가 유한한 숫자이고 0 이상인지 확인합니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bCalculateWeaponDamage: Calculated damage is not a valid number."));
         return false;
     }
 
-    OutDamage = FinalDamage;
+    OutDamage = FinalDamage;    //계산 성공 출력값을 저장합니다
     return true;
 }
 
+// EStatusEffectType InStatusEffect : 공격에 적용할 상태 효과 종류입니다.
 bool UCombatDamageComponent::bApplyWeaponDamage(AActor* InTarget, const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, EStatusEffectType InStatusEffect)
 {
-    AActor* Owner = GetOwner();
-    if (!IsValid(Owner) || !Owner->HasAuthority())
+	AActor* Owner = GetOwner();                    // 이 컴포넌트를 가진 액터를 가져옵니다.
+    if (!IsValid(Owner) || !Owner->HasAuthority()) // Owner가 유효하지 않거나 서버 권한이 없으면 함수를 중단합니다
     {
         return false;
     }
 
-    if (!IsValid(InTarget) || !InTarget->GetClass()->ImplementsInterface(UDamageable::StaticClass()))
+    if (!IsValid(InTarget) || !InTarget->GetClass()->ImplementsInterface(UDamageable::StaticClass())) // 데미지를 받을 InTarget이 유효한지, UDamageable 인터페이스를 구현했는지 확인합니다
     {
         return false;
     }
@@ -95,7 +103,7 @@ bool UCombatDamageComponent::bApplyWeaponDamage(AActor* InTarget, const UWeaponD
         return false;
     }
 
-    FHordeDamageInfo DamageInfo;
+	FHordeDamageInfo DamageInfo;    // 결과가 성공하면 FHordeDamageInfo 구조체를 만들어 데미지 정보를 채웁니다.
     DamageInfo.BaseDamage = FinalDamage;
     DamageInfo.HitZone = InHitZone;
     DamageInfo.StatusEffect = InStatusEffect;
@@ -103,9 +111,46 @@ bool UCombatDamageComponent::bApplyWeaponDamage(AActor* InTarget, const UWeaponD
     DamageInfo.InstigatorController = GetOwnerInstigatorController();
     DamageInfo.bIsFriendlyFire = false;
 
+    // Combat 파트에서 계산한 데미지 정보를 Core/Network 파트의 IDamageable 인터페이스로 전달해,
+    // 대상 액터의 데미지 처리를 연동하기 위해 호출한다.
     IDamageable::Execute_ApplyHordeDamage(InTarget, DamageInfo);
 
     return true;
+}
+
+EHitZone UCombatDamageComponent::ResolveHitZoneFromHitResult(const FHitResult& InHitResult)
+{
+    if (InHitResult.BoneName.IsNone())
+    {
+        return EHitZone::Body; // 맞은 본(Bone) 이름이 없으면 몸통으로 일단 처리
+    }
+
+    const FString BoneString = InHitResult.BoneName.ToString();
+
+	if (BoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase)) // 대소문자 구분 없이 "head"가 포함되어 있으면 머리로 판정합니다.
+    {
+        return EHitZone::Head;
+    }
+
+    static const TCHAR* const LimbKeywords[] = // 목록을 실제 본 이름에 맞춰야합니다.(팔다리 본 이름에서 찾을 단어들을 모아 둔 배열이에요)
+    {
+        TEXT("arm"),
+        TEXT("hand"),
+        TEXT("leg"),
+        TEXT("thigh"),
+        TEXT("calf"),
+        TEXT("foot")
+    };
+
+    for (const TCHAR* LimbKeyword : LimbKeywords)
+    {
+        if (BoneString.Contains(LimbKeyword, ESearchCase::IgnoreCase))
+        {
+            return EHitZone::Limb;
+        }
+    }
+
+    return EHitZone::Body;
 }
 
 bool UCombatDamageComponent::bGetHitZoneMultiplier(EHitZone InHitZone, float& OutMultiplier) const
@@ -118,7 +163,7 @@ bool UCombatDamageComponent::bGetHitZoneMultiplier(EHitZone InHitZone, float& Ou
         return false;
     }
 
-    if (HitZoneMultiplierTable->GetRowStruct() != FHitZoneMultiplierRow::StaticStruct())
+    if (HitZoneMultiplierTable->GetRowStruct() != FHitZoneMultiplierRow::StaticStruct())    // 타입이 다를 때 오류 처리 코드를 실행하기 위해서예요
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bGetHitZoneMultiplier: %s does not use FHitZoneMultiplierRow."), *HitZoneMultiplierTable->GetName());
         return false;
@@ -132,13 +177,13 @@ bool UCombatDamageComponent::bGetHitZoneMultiplier(EHitZone InHitZone, float& Ou
     }
 
     static const FString ContextString(TEXT("UCombatDamageComponent::bGetHitZoneMultiplier"));
-    const FHitZoneMultiplierRow* Row = HitZoneMultiplierTable->FindRow<FHitZoneMultiplierRow>(RowName, ContextString, true);
+    const FHitZoneMultiplierRow* Row = HitZoneMultiplierTable->FindRow<FHitZoneMultiplierRow>(RowName, ContextString, true);    // ContextString을 로그용 설명으로 사용해, 데이터 테이블에서 RowName과 일치하는 FHitZoneMultiplierRow 행을 찾습니다.
     if (Row == nullptr)
     {
         return false;
     }
 
-    if (!FMath::IsFinite(Row->DamageMultiplier) || Row->DamageMultiplier < 0.0f)
+	if (!FMath::IsFinite(Row->DamageMultiplier) || Row->DamageMultiplier < 0.0f) // 배율이 유한한 숫자이고 0 이상인지 확인합니다.
     {
         UE_LOG(LogCombatDamage, Warning, TEXT("bGetHitZoneMultiplier: Invalid DamageMultiplier in row %s."), *RowName.ToString());
         return false;
@@ -148,6 +193,7 @@ bool UCombatDamageComponent::bGetHitZoneMultiplier(EHitZone InHitZone, float& Ou
     return true;
 }
 
+//HitZone 값에 대응하는 DataTable 행 이름을 반환합니다
 FName UCombatDamageComponent::GetHitZoneRowName(EHitZone InHitZone)
 {
     switch (InHitZone)
@@ -163,6 +209,7 @@ FName UCombatDamageComponent::GetHitZoneRowName(EHitZone InHitZone)
     }
 }
 
+// 컴포넌트의 소유자(Owner)와 연결된 컨트롤러를 찾아 반환합니다
 AController* UCombatDamageComponent::GetOwnerInstigatorController() const
 {
     AActor* Owner = GetOwner();
@@ -176,10 +223,14 @@ AController* UCombatDamageComponent::GetOwnerInstigatorController() const
         return InstigatorController;
     }
 
-    if (const APawn* OwnerPawn = Cast<APawn>(Owner))
+    if (const APawn* OwnerPawn = Cast<APawn>(Owner)) // Owner가 캐릭터 같은 Pawn인지 확인하고, 맞으면 그 Pawn을 조종하는 컨트롤러를 가져오는 코드입니다
     {
         return OwnerPawn->GetController();
     }
 
+    /*Owner가 실제 APlayerController라면 → 컨트롤러 포인터 반환
+      Owner가 실제 ACharacter라면 → nullptr 반환
+      즉, 액터를 억지로 컨트롤러로 바꾸는 게 아니라, 실제 객체가 컨트롤러일 때만 안전하게 변환하는 검사
+    */
     return Cast<AController>(Owner);
 }
