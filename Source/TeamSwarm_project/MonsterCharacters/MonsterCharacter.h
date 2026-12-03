@@ -9,8 +9,8 @@
 class UMonsterDataAsset;
 
 /**
- * 팀 코어 클래스(AHBCharacterBase)를 상속받는 몬스터 공통 베이스 캐릭터[cite: 37]
- * MaxHealth, CurrentHealth 및 IDamageable 인터페이스는 부모 클래스에서 상속받습니다.[cite: 37]
+ * 팀 코어 클래스(AHBCharacterBase)를 상속받는 몬스터 공통 베이스 캐릭터
+ * MaxHealth, CurrentHealth 및 IDamageable 인터페이스는 부모 클래스에서 상속받습니다.
  */
 UCLASS()
 class TEAMSWARM_PROJECT_API AMonsterCharacter : public AHBCharacterBase
@@ -23,7 +23,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Tick(float DeltaTime) override;
 
-	// --- IDamageable 피격 처리 오버라이드 (AHBCharacterBase 상속) ---[cite: 37]
+	// --- IDamageable 피격 처리 오버라이드 (AHBCharacterBase 상속) ---
 	virtual void ApplyHordeDamage_Implementation(const FHordeDamageInfo& DamageInfo) override;
 
 	// --- [Part 5 Horde 연동용] 군집 데이터 인계 및 오브젝트 풀 초기화 ---
@@ -38,6 +38,10 @@ public:
 	// AnimBP에서 상태 태그(Crawling, Burning, Electrified)를 조회할 때 사용
 	UFUNCTION(BlueprintPure, Category = "Monster|State")
 	const FGameplayTagContainer& GetActiveStateTags() const { return ActiveStateTags; }
+
+	// 전방 부채꼴/구체 범위 내 플레이어에게 근접 공격 데미지를 가합니다. (BT 태스크 또는 AnimNotify 호출용)
+	UFUNCTION(BlueprintCallable, Category = "Monster|Combat")
+	void PerformMeleeAttack();
 
 protected:
 	virtual void BeginPlay() override;

@@ -3,6 +3,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "MonsterCharacters/MonsterAIController.h"
 
 AMonsterCharacter::AMonsterCharacter()
 {
@@ -13,17 +14,75 @@ AMonsterCharacter::AMonsterCharacter()
 	GetCapsuleComponent()->InitCapsuleSize(34.0f, 88.0f);
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
+
+	AIControllerClass = AMonsterAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
 }
 
 void AMonsterCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	// MaxHealth, CurrentHealth는 부모(AHBCharacterBase)에서 이미 복제 등록됨[cite: 38]
+	// MaxHealth, CurrentHealth는 부모(AHBCharacterBase)에서 이미 복제 등록됨
 	DOREPLIFETIME(AMonsterCharacter, bIsCrawling);
 	DOREPLIFETIME(AMonsterCharacter, bIsBurning);
 	DOREPLIFETIME(AMonsterCharacter, bIsElectrified);
 	DOREPLIFETIME(AMonsterCharacter, ActiveStateTags);
+}
+
+void AMonsterCharacter::PerformMeleeAttack()
+{
+	// 서버 권한에서만 데미지 판정 수행, 감전 중이면 공격 불가
+	if (!HasAuthority() || CurrentHealth <= 0.0f || bIsElectrified)
+	{
+		return;
+	}
+
+	const float AttackRange = 130.0f;			
+	const float AttackRadius = 60.0f;
+	const float DamageValue = MonsterDataAsset ? MonsterDataAsset->AttackDamage : 10.0f;
+	//	공격 변수가 하드 코딩 되있네? 인스턴스에서 관리할거면 맴버(?)로 만들어서 관리 해야할듯
+
+	const FVector Start = GetActorLocation();
+	const FVector End = Start + (GetActorForwardVector() * AttackRange);
+
+	FHitResult HitResult;
+	FCollisionQueryParams QueryParams;
+	QueryParams.AddIgnoredActor(this);
+
+	// 전방 구형 트레이스로 타격 대상 검출
+	bool bHit = GetWorld()->SweepSingleByChannel(
+		HitResult,
+		Start,
+		End,
+		FQuat::Identity,
+		ECC_Pawn,
+		FCollisionShape::MakeSphere(AttackRadius),
+		QueryParams
+	);
+	//	지금은 Hit 결과로 공격판정을 내지만,애님과 연결시켜서 노티파이로 만들 예정
+
+	if (bHit && HitResult.GetActor() && HitResult.GetActor()->Implements<UDamageable>())
+	{
+		// 몬스터끼리 서로 때리는 팀킬 방지
+		if (HitResult.GetActor()->IsA(AMonsterCharacter::StaticClass()))	//	AMonsterCharacter가 부모이므로,만약 특수좀비든,다른형태의 좀비가 나오든 AMonsterCharacter를 상속 받을예정
+		{
+			return;
+		}
+
+		FHordeDamageInfo DamageInfo;
+		DamageInfo.BaseDamage = DamageValue;
+		DamageInfo.HitZone = EHitZone::Body;
+		DamageInfo.StatusEffect = EStatusEffectType::None;
+		DamageInfo.DamageCauser = this;
+		DamageInfo.InstigatorController = GetController();
+
+		IDamageable::Execute_ApplyHordeDamage(HitResult.GetActor(), DamageInfo);
+
+		//	IDamageable,FHordeDamageInfo같이 규격화 된 구조체와 인터페이스가 있는건 정말 좋은거 같음
+
+	}
 }
 
 void AMonsterCharacter::BeginPlay()
@@ -55,7 +114,7 @@ void AMonsterCharacter::ApplyHordeDamage_Implementation(const FHordeDamageInfo& 
 		return;
 	}
 
-	// 1. 부모 클래스(AHBCharacterBase)의 기본 체력 차감 로직 실행[cite: 38]
+	// 1. 부모 클래스(AHBCharacterBase)의 기본 체력 차감 로직 실행
 	Super::ApplyHordeDamage_Implementation(DamageInfo);
 
 	// 2. 코어 상태이상 분기 처리 (EStatusEffectType: None, Push, Burn, Electric)
@@ -77,7 +136,7 @@ void AMonsterCharacter::ApplyHordeDamage_Implementation(const FHordeDamageInfo& 
 		break;
 	}
 
-	// 3. 사지(Limb) 누적 피해 및 크롤러 전환 판정[cite: 34]
+	// 3. 사지(Limb) 누적 피해 및 크롤러 전환 판정
 	if (!bIsCrawling && DamageInfo.HitZone == EHitZone::Limb && MonsterDataAsset)
 	{
 		AccumulatedLimbDamage += DamageInfo.BaseDamage;
