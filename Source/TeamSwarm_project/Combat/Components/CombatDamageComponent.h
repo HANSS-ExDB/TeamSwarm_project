@@ -45,6 +45,16 @@ public:
     bool bApplyHitResultDamage(const FHitResult& InHitResult, const UWeaponDataAsset* InWeaponData, int32 InPenetrationIndex, EStatusEffectType InStatusEffect);
 
     /**
+    * 한 번의 사격에서 얻은 피격 결과 배열로 관통 데미지를 적용한다.
+    * - 가까운 결과부터 처리하고, 같은 액터는 한 번만 처리한다.
+    * - IDamageable을 구현한 액터에만 bApplyHitResultDamage로 데미지를 적용한다.
+    * - 실제 적용된 대상마다 관통 인덱스를 0부터 1씩 증가시키고, WeaponPenetration 수만큼 적용하면 종료한다.
+    * - IDamageable인 Overlap 결과는 처리하고, IDamageable이 아닌 Overlap 결과는 건너뛴다.
+    * - IDamageable이 아닌 Blocking Hit를 만나면 종료한다.
+    */
+    int32 ApplyPenetratingHitResults(const TArray<FHitResult>& InHitResults, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect);
+
+    /**
      * 피격 결과의 BoneName으로 피격 부위를 판정한다. 대소문자를 구분하지 않는다.
      * - "head" 포함: Head
      * - "arm", "hand", "leg", "thigh", "calf", "foot" 중 하나 포함: Limb

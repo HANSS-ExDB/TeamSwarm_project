@@ -1,14 +1,16 @@
 // CombatDamageComponent.cpp
 
 #include "Combat/Components/CombatDamageComponent.h"
-
+#include "Algo/StableSort.h"    // TArray를 정렬할 때 안정 정렬을 사용하기 위해 포함합니다.
 #include "Combat/DataAssets/WeaponDataAsset.h"
 #include "Combat/DataTables/HitZoneMultiplierRow.h"
 #include "Engine/DataTable.h"
+#include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Interfaces/Damageable.h"
+
 
 DEFINE_LOG_CATEGORY_STATIC(LogCombatDamage, Log, All);
 
@@ -120,15 +122,77 @@ bool UCombatDamageComponent::bApplyWeaponDamage(AActor* InTarget, const UWeaponD
 
 bool UCombatDamageComponent::bApplyHitResultDamage(const FHitResult& InHitResult, const UWeaponDataAsset* InWeaponData, int32 InPenetrationIndex, EStatusEffectType InStatusEffect)
 {
-    AActor* HitActor = InHitResult.GetActor();
+	AActor* HitActor = InHitResult.GetActor(); // 피격 결과에서 맞은 액터를 가져옵니다.
     if (!IsValid(HitActor))
     {
         return false;
     }
 
-    const EHitZone HitZone = ResolveHitZoneFromHitResult(InHitResult);
+	const EHitZone HitZone = ResolveHitZoneFromHitResult(InHitResult); // 피격 결과에서 맞은 부위를 판정합니다. BoneName을 기반으로 머리, 몸통, 팔·다리 등을 구분합니다.
 
-    return bApplyWeaponDamage(HitActor, InWeaponData, HitZone, InPenetrationIndex, InStatusEffect);
+	return bApplyWeaponDamage(HitActor, InWeaponData, HitZone, InPenetrationIndex, InStatusEffect); // 맞은 액터와 판정된 부위 정보를 이용해 데미지를 적용합니다.
+}
+
+int32 UCombatDamageComponent::ApplyPenetratingHitResults(const TArray<FHitResult>& InHitResults, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect)
+{
+	if (!IsValid(InWeaponData) || InWeaponData->WeaponPenetration < 1) // 무기 데이터가 유효하지 않거나 관통 가능 수가 1 미만이면 적용할 수 없습니다.
+    {
+        return 0;
+    }
+
+    const int32 MaxTargets = InWeaponData->WeaponPenetration;
+
+    TArray<const FHitResult*> SortedHits;
+	SortedHits.Reserve(InHitResults.Num()); // InHitResults 배열의 크기만큼 미리 메모리를 예약합니다.
+
+    for (const FHitResult& HitResult : InHitResults)
+    {
+        SortedHits.Add(&HitResult);
+    }
+
+    Algo::StableSort(SortedHits, [](const FHitResult* InLeft, const FHitResult* InRight)
+        {
+			return InLeft->Distance < InRight->Distance; // 피격 결과를 거리 순으로 정렬합니다. 가까운 결과부터 처리하기 위해서입니다.
+        });
+
+	TSet<const AActor*> ProcessedActors; // 이미 데미지를 적용한 액터를 추적하기 위해 TSet을 사용합니다. 같은 액터는 한 번만 처리합니다.
+	int32 AppliedCount = 0;              // 실제로 데미지가 적용된 대상 수를 카운트합니다.
+
+    for (const FHitResult* HitResult : SortedHits)
+    {
+		const AActor* HitActor = HitResult->GetActor();                               // 피격 결과에서 맞은 액터를 가져옵니다.
+        const bool bIsDamageable = IsValid(HitActor)
+			&& HitActor->GetClass()->ImplementsInterface(UDamageable::StaticClass()); // 맞은 액터가 유효하고 UDamageable 인터페이스를 구현했는지 확인합니다.
+
+        if (!bIsDamageable)
+        {
+            if (HitResult->bBlockingHit)
+            {
+				break;                   // Blocking Hit를 만나면 관통이 막히므로 루프를 종료합니다.
+            }
+
+            continue;
+        }
+
+        if (ProcessedActors.Contains(HitActor))
+        {
+			continue;                   // 이미 데미지를 적용한 액터는 건너뜁니다. 같은 액터는 한 번만 처리합니다.
+        }
+
+        ProcessedActors.Add(HitActor);
+
+		if (bApplyHitResultDamage(*HitResult, InWeaponData, AppliedCount, InStatusEffect)) // 데미지 적용에 성공여부를 판단합니다.
+        {
+            ++AppliedCount;
+
+            if (AppliedCount >= MaxTargets)
+            {
+				break;                 // 관통 가능 수를 초과하면 루프를 종료합니다.
+            }
+        }
+    }
+
+    return AppliedCount;
 }
 
 EHitZone UCombatDamageComponent::ResolveHitZoneFromHitResult(const FHitResult& InHitResult)
