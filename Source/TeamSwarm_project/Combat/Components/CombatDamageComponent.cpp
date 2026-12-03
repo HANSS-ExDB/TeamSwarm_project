@@ -118,6 +118,19 @@ bool UCombatDamageComponent::bApplyWeaponDamage(AActor* InTarget, const UWeaponD
     return true;
 }
 
+bool UCombatDamageComponent::bApplyHitResultDamage(const FHitResult& InHitResult, const UWeaponDataAsset* InWeaponData, int32 InPenetrationIndex, EStatusEffectType InStatusEffect)
+{
+    AActor* HitActor = InHitResult.GetActor();
+    if (!IsValid(HitActor))
+    {
+        return false;
+    }
+
+    const EHitZone HitZone = ResolveHitZoneFromHitResult(InHitResult);
+
+    return bApplyWeaponDamage(HitActor, InWeaponData, HitZone, InPenetrationIndex, InStatusEffect);
+}
+
 EHitZone UCombatDamageComponent::ResolveHitZoneFromHitResult(const FHitResult& InHitResult)
 {
     if (InHitResult.BoneName.IsNone())

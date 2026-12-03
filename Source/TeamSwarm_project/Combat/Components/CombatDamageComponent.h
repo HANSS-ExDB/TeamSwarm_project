@@ -38,6 +38,13 @@ public:
     bool bApplyWeaponDamage(AActor* InTarget, const UWeaponDataAsset* InWeaponData, EHitZone InHitZone, int32 InPenetrationIndex, EStatusEffectType InStatusEffect);
 
     /**
+     * 피격 결과에서 대상 액터와 피격 부위를 얻어 bApplyWeaponDamage로 데미지를 적용한다.
+     * 유효한 대상 액터가 없으면 false를 반환한다.
+     * 서버 권한 검사와 실제 적용은 bApplyWeaponDamage가 담당한다.
+     */
+    bool bApplyHitResultDamage(const FHitResult& InHitResult, const UWeaponDataAsset* InWeaponData, int32 InPenetrationIndex, EStatusEffectType InStatusEffect);
+
+    /**
      * 피격 결과의 BoneName으로 피격 부위를 판정한다. 대소문자를 구분하지 않는다.
      * - "head" 포함: Head
      * - "arm", "hand", "leg", "thigh", "calf", "foot" 중 하나 포함: Limb
