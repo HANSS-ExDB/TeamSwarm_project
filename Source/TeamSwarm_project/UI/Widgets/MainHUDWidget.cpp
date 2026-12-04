@@ -8,8 +8,6 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 
-#define LOCTEXT_NAMESPACE "MainHUDWidget"
-
 void UMainHUDWidget::NativeConstruct()
 {
     Super::NativeConstruct();
@@ -20,6 +18,7 @@ void UMainHUDWidget::NativeConstruct()
     SetReloading(false);
     SetADS(false);
     UpdateSpread(0.0f);
+    SetHealthTrailPercent(HealthPercent);
 }
 
 void UMainHUDWidget::NativeDestruct()
@@ -30,6 +29,8 @@ void UMainHUDWidget::NativeDestruct()
         World->GetTimerManager().ClearTimer(DamageIndicatorTimerHandle);
     }
 
+    StopHealthTrail();
+
     Super::NativeDestruct();
 }
 
@@ -37,18 +38,78 @@ void UMainHUDWidget::UpdateHealth(float InCurrent, float InMax)
 {
     const float SafeMax = FMath::Max(InMax, 1.0f);
     const float Clamped = FMath::Clamp(InCurrent, 0.0f, SafeMax);
+    const float NewPercent = Clamped / SafeMax;
+    const bool bTookDamage = NewPercent < HealthPercent;
+
+    HealthPercent = NewPercent;
 
     if (HealthBar)
     {
-        HealthBar->SetPercent(Clamped / SafeMax);
+        HealthBar->SetPercent(HealthPercent);
     }
 
-    if (HealthText)
+    if (CurrentHealthText)
     {
-        HealthText->SetText(FText::Format(
-            LOCTEXT("HealthFormat", "{0} / {1}"),
-            FText::AsNumber(FMath::CeilToInt(Clamped)),
-            FText::AsNumber(FMath::CeilToInt(SafeMax))));
+        CurrentHealthText->SetText(FText::AsNumber(FMath::CeilToInt(Clamped)));
+    }
+
+    if (MaxHealthText)
+    {
+        MaxHealthText->SetText(FText::AsNumber(FMath::CeilToInt(SafeMax)));
+    }
+
+    if (bTookDamage)
+    {
+        // 피격: 트레일은 이전 값에 머물다가 지연 후 줄어들기 시작 (연속 피격 시 지연 재시작)
+        StopHealthTrail();
+        if (UWorld* World = GetWorld())
+        {
+            World->GetTimerManager().SetTimer(HealthTrailDelayTimerHandle, this, &UMainHUDWidget::StartHealthTrailDrain, HealthTrailDelay, false);
+        }
+    }
+    else if (HealthTrailPercent < HealthPercent)
+    {
+        // 회복: 트레일을 즉시 현재 체력에 맞춤
+        StopHealthTrail();
+        SetHealthTrailPercent(HealthPercent);
+    }
+}
+
+void UMainHUDWidget::StartHealthTrailDrain()
+{
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimer(HealthTrailStepTimerHandle, this, &UMainHUDWidget::StepHealthTrail, HealthTrailUpdateInterval, true);
+    }
+}
+
+void UMainHUDWidget::StepHealthTrail()
+{
+    const float NewTrail = FMath::FInterpConstantTo(HealthTrailPercent, HealthPercent, HealthTrailUpdateInterval, HealthTrailDrainSpeed);
+    SetHealthTrailPercent(NewTrail);
+
+    if (FMath::IsNearlyEqual(HealthTrailPercent, HealthPercent))
+    {
+        StopHealthTrail();
+    }
+}
+
+void UMainHUDWidget::StopHealthTrail()
+{
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(HealthTrailDelayTimerHandle);
+        World->GetTimerManager().ClearTimer(HealthTrailStepTimerHandle);
+    }
+}
+
+void UMainHUDWidget::SetHealthTrailPercent(float InPercent)
+{
+    HealthTrailPercent = InPercent;
+
+    if (HealthTrailBar)
+    {
+        HealthTrailBar->SetPercent(HealthTrailPercent);
     }
 }
 
@@ -143,11 +204,38 @@ void UMainHUDWidget::ShowDamageIndicator()
         return;
     }
 
-    DamageIndicator->SetVisibility(ESlateVisibility::HitTestInvisible);
-
-    if (UWorld* World = GetWorld())
+    UWorld* World = GetWorld();
+    if (!World)
     {
-        World->GetTimerManager().SetTimer(DamageIndicatorTimerHandle, this, &UMainHUDWidget::HideDamageIndicator, DamageIndicatorDuration, false);
+        return;
+    }
+
+    // 불투명하게 켜고, 반복 타이머로 서서히 투명하게 (연속 피격 시 처음부터 다시)
+    DamageIndicator->SetRenderOpacity(1.0f);
+    DamageIndicator->SetVisibility(ESlateVisibility::HitTestInvisible);
+    DamageIndicatorStartTime = World->GetTimeSeconds();
+
+    World->GetTimerManager().SetTimer(DamageIndicatorTimerHandle, this, &UMainHUDWidget::StepDamageIndicatorFade, DamageIndicatorUpdateInterval, true);
+}
+
+void UMainHUDWidget::StepDamageIndicatorFade()
+{
+    UWorld* World = GetWorld();
+    if (!World || !DamageIndicator)
+    {
+        HideDamageIndicator();
+        return;
+    }
+
+    // 경과 시간 비율(0~1)을 Alpha로 써서 1 -> 0 Lerp
+    const float Elapsed = World->GetTimeSeconds() - DamageIndicatorStartTime;
+    const float Alpha = FMath::Clamp(Elapsed / FMath::Max(DamageIndicatorDuration, KINDA_SMALL_NUMBER), 0.0f, 1.0f);
+
+    DamageIndicator->SetRenderOpacity(FMath::Lerp(1.0f, 0.0f, Alpha));
+
+    if (Alpha >= 1.0f)
+    {
+        HideDamageIndicator();
     }
 }
 
@@ -161,10 +249,14 @@ void UMainHUDWidget::HideHitMarker()
 
 void UMainHUDWidget::HideDamageIndicator()
 {
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(DamageIndicatorTimerHandle);
+    }
+
     if (DamageIndicator)
     {
         DamageIndicator->SetVisibility(ESlateVisibility::Collapsed);
     }
 }
 
-#undef LOCTEXT_NAMESPACE

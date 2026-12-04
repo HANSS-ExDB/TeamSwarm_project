@@ -68,8 +68,15 @@ protected:
     UPROPERTY(meta = (BindWidget))
     TObjectPtr<UProgressBar> HealthBar;
 
+    // 체력 감소 흔적. 피격 후 잠시 뒤 HealthBar 값까지 서서히 줄어든다
     UPROPERTY(meta = (BindWidget))
-    TObjectPtr<UTextBlock> HealthText;
+    TObjectPtr<UProgressBar> HealthTrailBar;
+
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> CurrentHealthText;
+
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> MaxHealthText;
 
     // ---- 탄약 ----
     UPROPERTY(meta = (BindWidget))
@@ -107,6 +114,18 @@ protected:
     TObjectPtr<UWidget> DamageIndicator;
 
     // ---- 디자이너 조절값 ----
+    // 피격 후 트레일이 줄어들기 시작할 때까지 대기 시간 (초)
+    UPROPERTY(EditDefaultsOnly, Category = "HUD|Health")
+    float HealthTrailDelay = 0.5f;
+
+    // 트레일이 줄어드는 속도 (초당 비율, 1.0 = 1초에 체력바 전체 길이)
+    UPROPERTY(EditDefaultsOnly, Category = "HUD|Health")
+    float HealthTrailDrainSpeed = 0.5f;
+
+    // 트레일 갱신 주기 (초). Tick 대신 이 간격의 반복 타이머로 보간
+    UPROPERTY(EditDefaultsOnly, Category = "HUD|Health")
+    float HealthTrailUpdateInterval = 0.016f;
+
     // 탄퍼짐 0일 때 중심에서 각 조각까지의 거리 (px)
     UPROPERTY(EditDefaultsOnly, Category = "HUD|Crosshair")
     float CrosshairBaseOffset = 8.0f;
@@ -127,13 +146,34 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "HUD|Hit")
     float HitMarkerDuration = 0.15f;
 
+    // 피격 표시가 불투명(1)에서 투명(0)까지 사라지는 시간 (초)
     UPROPERTY(EditDefaultsOnly, Category = "HUD|Hit")
     float DamageIndicatorDuration = 0.4f;
+
+    // 피격 표시 페이드 갱신 주기 (초)
+    UPROPERTY(EditDefaultsOnly, Category = "HUD|Hit")
+    float DamageIndicatorUpdateInterval = 0.016f;
 
 private:
     void HideHitMarker();
     void HideDamageIndicator();
+    void StepDamageIndicatorFade();
 
+    // 피격 표시 페이드 시작 시각 (월드 시간, 초)
+    float DamageIndicatorStartTime = 0.0f;
+    void StartHealthTrailDrain();
+    void StepHealthTrail();
+    void StopHealthTrail();
+    void SetHealthTrailPercent(float InPercent);
+
+    // 현재 체력 비율 (0~1)
+    float HealthPercent = 1.0f;
+
+    // 트레일 바 비율 (0~1). 항상 HealthPercent 이상
+    float HealthTrailPercent = 1.0f;
+
+    FTimerHandle HealthTrailDelayTimerHandle;
+    FTimerHandle HealthTrailStepTimerHandle;
     FTimerHandle HitMarkerTimerHandle;
     FTimerHandle DamageIndicatorTimerHandle;
 };
