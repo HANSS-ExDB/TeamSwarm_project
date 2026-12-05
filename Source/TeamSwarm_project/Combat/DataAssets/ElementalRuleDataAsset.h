@@ -15,6 +15,13 @@ class TEAMSWARM_PROJECT_API UElementalRuleDataAsset : public UPrimaryDataAsset
     GENERATED_BODY()
 
 public:
+
+    /**
+     * 화상/감전 설정값이 유효한 범위인지 확인한다.
+     * 잘못된 값이 있으면 경고 로그를 남기고 false를 반환한다.
+     */
+    bool IsConfigurationValid() const;
+
     /** 화염 지대가 유지되는 시간(초). */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Elemental|Burn", meta = (ClampMin = "0.0", UIMin = "0.0"))
     float FireZoneDuration = 8.0f;
