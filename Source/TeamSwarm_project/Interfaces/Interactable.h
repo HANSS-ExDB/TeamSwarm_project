@@ -22,4 +22,8 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	void Interact(APawn* Interactor);
+
+	// 상호작용 UI에 표시할 텍스트 반환
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	FText GetInteractionText() const;
 };
