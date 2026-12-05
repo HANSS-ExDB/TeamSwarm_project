@@ -1,7 +1,9 @@
 // CombatDamageComponent.cpp
 
 #include "Combat/Components/CombatDamageComponent.h"
-#include "Algo/StableSort.h"    // TArray를 정렬할 때 안정 정렬을 사용하기 위해 포함합니다.
+#include "CollisionQueryParams.h"   // 라인 트레이스에서 Owner를 무시하도록 FCollisionQueryParams를 사용하기 위해 포함합니다.
+#include "Engine/World.h"           // GetWorld()->LineTraceMultiByChannel을 호출하기 위해 포함합니다.
+#include "Algo/StableSort.h"        // TArray를 정렬할 때 안정 정렬을 사용하기 위해 포함합니다.
 #include "Combat/DataAssets/WeaponDataAsset.h"
 #include "Combat/DataTables/HitZoneMultiplierRow.h"
 #include "Engine/DataTable.h"
@@ -193,6 +195,68 @@ int32 UCombatDamageComponent::ApplyPenetratingHitResults(const TArray<FHitResult
     }
 
     return AppliedCount;
+}
+
+int32 UCombatDamageComponent::FireHitscanShot(const FVector& InTraceStart, const FVector& InShotDirection, float InRange, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect)
+{
+	AActor* Owner = GetOwner();                    // 이 컴포넌트를 가진 액터를 가져옵니다.
+    if (!IsValid(Owner) || !Owner->HasAuthority()) // 사격 판정은 서버 권한에서만 진행합니다.
+    {
+        return 0;
+    }
+
+    if (!IsValid(InWeaponData))                    // 무기 데이터가 없으면 데미지를 계산할 수 없습니다.
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: WeaponData is invalid."));
+        return 0;
+    }
+
+    if (!FMath::IsFinite(InRange) || InRange <= 0.0f) // 사거리는 유한한 양수여야 합니다.
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: Range must be a finite positive value."));
+        return 0;
+    }
+
+    if (InTraceStart.ContainsNaN())                // 시작 위치에 NaN이 있으면 트레이스를 실행하지 않습니다.
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: TraceStart contains NaN."));
+        return 0;
+    }
+
+    const FVector ShotDirection = InShotDirection.GetSafeNormal(); // 방향을 길이 1로 정규화합니다. 0 벡터나 NaN이면 0 벡터가 됩니다. 원하는 사거리를 따로 곱해 거리를 정확히 제어하기 위함입니다
+    if (ShotDirection.IsNearlyZero())
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: ShotDirection is zero or invalid."));
+        return 0;
+    }
+
+    UWorld* World = GetWorld();
+    if (World == nullptr)
+    {
+        return 0;
+    } 
+
+    const FVector TraceEnd = InTraceStart + ShotDirection * InRange;  // 트레이스 끝 위치 = 트레이스 시작 위치 + 방향 예) (0.8, 0.6, 0)* 사거리(1000cm)
+    if (TraceEnd.ContainsNaN())                                       // 끝점 계산 결과가 유효한 좌표인지 확인합니다.
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: TraceEnd is invalid."));
+        return 0;
+    }
+
+    // 사수 자신이 맞지 않도록 Owner를 트레이스에서 제외합니다.
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CombatHitscanTrace), false, Owner);
+
+    // 멀티 트레이스는 첫 Blocking Hit까지의 Overlap 결과를 모두 반환합니다.
+    // 좀비는 Overlap, 벽은 Block으로 응답해야 관통이 성립합니다.
+    TArray<FHitResult> HitResults;
+	World->LineTraceMultiByChannel(HitResults, InTraceStart, TraceEnd, ECC_Visibility, QueryParams); // ECC_Visibility 채널로 라인 트레이스를 실행합니다. 결과는 HitResults 배열에 저장됩니다.
+
+    if (HitResults.Num() == 0)                     // 아무것도 맞지 않았으면 적용할 대상이 없습니다.
+    {
+        return 0;
+    }
+
+    return ApplyPenetratingHitResults(HitResults, InWeaponData, InStatusEffect); // 부위 판정, 중복 제거, 관통 감쇠, 실제 데미지 적용은 기존 함수에 맡깁니다.
 }
 
 EHitZone UCombatDamageComponent::ResolveHitZoneFromHitResult(const FHitResult& InHitResult)

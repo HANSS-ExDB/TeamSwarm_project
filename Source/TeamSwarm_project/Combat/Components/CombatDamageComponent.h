@@ -55,6 +55,15 @@ public:
     int32 ApplyPenetratingHitResults(const TArray<FHitResult>& InHitResults, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect);
 
     /**
+     * 서버에서 히트스캔 사격 한 발을 처리한다.
+     * InTraceStart에서 InShotDirection 방향으로 InRange만큼 ECC_Visibility 멀티 라인 트레이스를 실행하고,
+     * 결과를 ApplyPenetratingHitResults()에 넘겨 부위별 데미지와 관통을 적용한다.
+     * 서버 권한, Owner, 무기 데이터, 사거리, 방향이 유효하지 않으면 0을 반환한다.
+     * 데미지를 적용한 대상 수를 반환한다.
+     */
+    int32 FireHitscanShot(const FVector& InTraceStart, const FVector& InShotDirection, float InRange, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect);
+
+    /**
      * 피격 결과의 BoneName으로 피격 부위를 판정한다. 대소문자를 구분하지 않는다.
      * - "head" 포함: Head
      * - "arm", "hand", "leg", "thigh", "calf", "foot" 중 하나 포함: Limb
