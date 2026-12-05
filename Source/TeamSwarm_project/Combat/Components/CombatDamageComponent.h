@@ -7,6 +7,17 @@
 #include "Types/HordeTypes.h"
 #include "CombatDamageComponent.generated.h"
 
+class AActor;
+/**
+ * 발사 소음 이벤트.
+ * InShooter : 사격한 Owner 액터
+ * InNoiseLocation : 소음이 발생한 위치
+ * InNoiseLoudness : 소음 크기 (UWeaponDataAsset::NoiseEmittedPerShot)
+ * Horde/AI 파트가 구독해 소음 누적이나 AI 반응에 연결한다.
+ * 소음 크기가 0보다 클 때 발생한다
+ */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnWeaponNoiseEmitted, AActor* /*InShooter*/, const FVector& /*InNoiseLocation*/, float /*InNoiseLoudness*/);
+
 class AController;
 class UDataTable;
 class UWeaponDataAsset;
@@ -62,6 +73,13 @@ public:
      * 데미지를 적용한 대상 수를 반환한다.
      */
     int32 FireHitscanShot(const FVector& InTraceStart, const FVector& InShotDirection, float InRange, const UWeaponDataAsset* InWeaponData, EStatusEffectType InStatusEffect);
+
+    /**
+     * 서버에서 사격이 실행될 때 Broadcast되는 발사 소음 이벤트.
+     * 명중 여부와 관계없이 발사할 때마다 발생한다.
+     * 네이티브 델리게이트이므로 C++에서만 구독할 수 있다. 예: OnWeaponNoiseEmitted.AddUObject(this, &UMyClass::HandleNoise);
+     */
+    FOnWeaponNoiseEmitted OnWeaponNoiseEmitted;
 
     /**
      * 피격 결과의 BoneName으로 피격 부위를 판정한다. 대소문자를 구분하지 않는다.

@@ -243,6 +243,16 @@ int32 UCombatDamageComponent::FireHitscanShot(const FVector& InTraceStart, const
         return 0;
     }
 
+	const float NoiseLoudness = InWeaponData->NoiseEmittedPerShot; // 무기 데이터에서 발사 소음 크기를 가져옵니다.
+	if (!FMath::IsFinite(NoiseLoudness) || NoiseLoudness < 0.0f)   // 소음 크기는 유한한 0 이상이어야 합니다.
+    {
+        UE_LOG(LogCombatDamage, Warning, TEXT("FireHitscanShot: Invalid NoiseEmittedPerShot in %s. Noise event skipped."), *InWeaponData->GetName());
+    }
+    else if (NoiseLoudness > 0.0f)
+    {
+		OnWeaponNoiseEmitted.Broadcast(Owner, Owner->GetActorLocation(), NoiseLoudness); // 발사 소음 이벤트를 브로드캐스트합니다. 명중 여부와 관계없이 발사할 때마다 발생합니다.
+    }
+    
     // 사수 자신이 맞지 않도록 Owner를 트레이스에서 제외합니다.
     FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(CombatHitscanTrace), false, Owner);
 
