@@ -211,6 +211,23 @@ bool UCombatShoveComponent::bIsShoveRuleDataValid() const
         return false;
     }
 
+    const float ShoveStaminaCost = ShoveRuleData->ShoveStaminaCost;
+    const float LowStaminaKnockbackRatio = ShoveRuleData->LowStaminaKnockbackRatio;
+
+    
+    if (!FMath::IsFinite(ShoveStaminaCost) || ShoveStaminaCost < 0.0f)           // 밀치기 스태미나 비용은 유한한 0 이상의 값이어야 한다
+    {
+        UE_LOG(LogCombatShove, Warning, TEXT("bIsShoveRuleDataValid: ShoveStaminaCost must be a finite value of 0 or greater in %s."), *ShoveRuleData->GetName());
+        return false;
+    }
+
+    
+    if (!FMath::IsFinite(LowStaminaKnockbackRatio) || LowStaminaKnockbackRatio < 0.0f || LowStaminaKnockbackRatio > 1.0f) // 스태미나가 0일 때의 넉백 배율은 유한한 [0, 1] 범위의 값이어야 한다.
+    {
+        UE_LOG(LogCombatShove, Warning, TEXT("bIsShoveRuleDataValid: LowStaminaKnockbackRatio must be a finite value within [0, 1] in %s."), *ShoveRuleData->GetName());
+        return false;
+    }
+
     return true;
 }
 
